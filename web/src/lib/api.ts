@@ -1,4 +1,6 @@
 import type {
+  BroadcastRequest,
+  BroadcastResponse,
   LoginResponse,
   MeResponse,
   MyAttendanceResponse,
@@ -78,6 +80,7 @@ export const api = {
   saveRoster: (b: RosterSaveRequest) => request<RosterResponse>('PUT', '/api/admin/roster', b),
   today: () => request<TodayResponse>('GET', '/api/admin/today'),
   report: (month: string) => request<ReportResponse>('GET', `/api/admin/report?month=${month}`),
+  broadcast: (b: BroadcastRequest) => request<BroadcastResponse>('POST', '/api/admin/broadcast', b),
 };
 
 export const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));

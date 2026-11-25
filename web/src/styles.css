@@ -286,6 +286,10 @@ h2 {
   background: var(--red-soft);
   color: var(--red);
 }
+.alert-amber {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
 .alert-green {
   background: var(--green-soft);
   color: var(--green-dark);
@@ -924,18 +928,239 @@ button.cell {
 }
 .time-row {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  /* minmax(0, 1fr): iOS time inputs have a wide intrinsic size that otherwise makes columns overlap */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 .time-row label {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
   font-size: 0.82rem;
   color: var(--muted);
 }
 .time-row input {
+  display: block;
   width: 100%;
   min-width: 0;
-  padding: 8px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 8px;
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: center;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: #fff;
+}
+.time-row input::-webkit-date-and-time-value {
+  text-align: center;
+  margin: 0;
+}
+
+/* ---------- roster: day overview per store ---------- */
+.day-overview {
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.day-chips {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.day-chip {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 10px;
+  padding: 4px 0;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  cursor: pointer;
+  color: var(--muted);
+}
+.day-chip strong {
+  display: block;
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+.day-chip.is-today strong {
+  color: var(--green);
+}
+.day-chip.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.day-chip.active strong {
+  color: #fff;
+}
+.store-day {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.store-day-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 0;
+  background: #fbf9f4;
+  cursor: pointer;
+  text-align: left;
+}
+.store-day-head .chev {
+  transition: transform 0.15s ease;
+  color: var(--muted);
+}
+.store-day.open .chev {
+  transform: rotate(90deg);
+}
+.store-day-title {
+  flex: 1;
+  font-weight: 600;
+}
+.store-day-meta {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.store-day-body {
+  padding: 4px 12px 10px;
+}
+.day-axis {
+  position: relative;
+  height: 16px;
+  margin: 2px 0 2px 104px;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+.day-axis span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.day-row-item {
+  display: grid;
+  grid-template-columns: 22px 82px 1fr;
+  align-items: center;
+  gap: 0;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+.day-row-item:first-of-type {
+  border-top: 0;
+}
+.day-order {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--green-soft);
+  color: var(--green-dark);
+  font-size: 0.7rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.day-who {
+  line-height: 1.2;
+  overflow: hidden;
+}
+.day-who strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.day-who span {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.day-track {
+  position: relative;
+  height: 22px;
+  background: #f7f5ef;
+  border-radius: 6px;
+}
+.day-bar {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 5px;
+  font-size: 0.68rem;
+  line-height: 16px;
+  padding: 0 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--ink);
+}
+.day-bar.cell-dirty {
+  box-shadow: inset 0 0 0 2px var(--green);
+}
+.day-empty {
+  font-size: 0.85rem;
+  color: var(--muted);
+  padding: 6px 0;
+}
+
+/* ---------- broadcast ---------- */
+.btn-broadcast {
+  background: #fff;
+}
+.bc-item {
+  padding: 8px 0;
+}
+.bc-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.bc-row input {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  accent-color: var(--green);
+}
+.bc-name {
+  flex: 1;
+}
+.bc-item .link {
+  margin-left: 30px;
+}
+.bc-preview {
+  margin: 6px 0 0 30px;
+  padding: 10px 12px;
+  background: #e8f5e9;
+  border-radius: 14px 14px 14px 4px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.bc-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.bc-note textarea {
+  font: inherit;
+  color: var(--ink);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  resize: vertical;
 }

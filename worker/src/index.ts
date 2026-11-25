@@ -2,6 +2,7 @@ import { verifySession } from './auth';
 import type { Ctx, Handler } from './ctx';
 import { type Env, checkEnv } from './env';
 import * as admin from './handlers/admin';
+import { broadcast } from './handlers/broadcast';
 import { setup } from './handlers/setup';
 import * as staff from './handlers/staff';
 import { Sheets, SheetsError } from './sheets';
@@ -44,6 +45,7 @@ on('GET', '/api/admin/roster', admin.getRoster);
 on('PUT', '/api/admin/roster', admin.saveRoster);
 on('GET', '/api/admin/today', admin.today);
 on('GET', '/api/admin/report', admin.report);
+on('POST', '/api/admin/broadcast', broadcast);
 
 function corsHeaders(req: Request, env: Env): Record<string, string> {
   const origin = req.headers.get('origin') ?? '';

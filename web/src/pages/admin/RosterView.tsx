@@ -1,4 +1,4 @@
-import type { RosterCell, RosterResponse, ShiftType, Staff, Store } from '@shared/types';
+import type { BroadcastResponse, RosterCell, RosterResponse, ShiftType, Staff, Store } from '@shared/types';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ErrorBox, Pager, Spinner } from '../../components/ui';
 import { api, errMsg } from '../../lib/api';
@@ -60,6 +60,9 @@ export default function RosterView() {
   const [orig, setOrig] = useState<Grid>({});
   const [storeFilter, setStoreFilter] = useState('all');
   const [editing, setEditing] = useState<{ staff: Staff; date: string } | null>(null);
+  const [day, setDay] = useState(() => todayStr());
+  const [closedStores, setClosedStores] = useState<Set<string>>(new Set());
+  const [broadcasting, setBroadcasting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
@@ -67,6 +70,7 @@ export default function RosterView() {
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(from, i)), [from]);
   const today = todayStr();
+  const selDay = days.includes(day) ? day : days.includes(today) ? today : days[0];
 
   const apply = useCallback((r: RosterResponse) => {
     const g = gridFrom(r);
@@ -171,6 +175,28 @@ export default function RosterView() {
         ))}
       </div>
 
+      <DayOverview
+        days={days}
+        day={selDay}
+        today={today}
+        onDay={setDay}
+        staff={data.staff}
+        stores={data.stores.filter((st) => st.active && (storeFilter === 'all' || st.id === storeFilter))}
+        grid={grid}
+        orig={orig}
+        typeById={typeById}
+        toneOf={toneOf}
+        short={short}
+        closed={closedStores}
+        onToggle={(id) => {
+          const n = new Set(closedStores);
+          if (n.has(id)) n.delete(id);
+          else n.add(id);
+          setClosedStores(n);
+        }}
+        onEdit={(st, d) => setEditing({ staff: st, date: d })}
+      />
+
       <div className="table-scroll">
         <table className="roster">
           <thead>
@@ -253,9 +279,15 @@ export default function RosterView() {
           {busy ? 'กำลังบันทึก…' : `บันทึก${dirty.length ? ` (${dirty.length})` : ''}`}
         </button>
       </div>
+      <button className="btn btn-ghost btn-block btn-broadcast" onClick={() => setBroadcasting(true)} disabled={busy || dirty.length > 0}>
+        📣 แจ้งกะสัปดาห์นี้ทาง LINE
+      </button>
+      {dirty.length > 0 && <p className="small muted center">บันทึกตารางก่อน จึงจะแจ้งพนักงานได้</p>}
       <p className="muted small">
         แตะช่องเพื่อเลือกกะ หรือปรับเวลาเฉพาะคนเฉพาะวัน (✎ = ปรับเวลาจากปกติ) · 1 คนมีได้ 1 กะต่อวัน
       </p>
+
+      {broadcasting && <BroadcastSheet from={from} to={addDays(from, 6)} onClose={() => setBroadcasting(false)} />}
 
       {editing && (
         <ShiftEditor
@@ -393,6 +425,275 @@ function ShiftEditor({
           <button className="btn btn-primary" disabled={!valid} onClick={() => onDone(legacy && !touched ? value : v)}>
             ตกลง
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const fmtH = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+/** One store's staff for one day, in start-time order, with a small timeline. */
+function DayOverview({
+  days,
+  day,
+  today,
+  onDay,
+  staff,
+  stores,
+  grid,
+  orig,
+  typeById,
+  toneOf,
+  short,
+  closed,
+  onToggle,
+  onEdit,
+}: {
+  days: string[];
+  day: string;
+  today: string;
+  onDay: (d: string) => void;
+  staff: Staff[];
+  stores: Store[];
+  grid: Grid;
+  orig: Grid;
+  typeById: Map<string, ShiftType>;
+  toneOf: Map<string, number>;
+  short: Map<string, string>;
+  closed: Set<string>;
+  onToggle: (storeId: string) => void;
+  onEdit: (s: Staff, date: string) => void;
+}) {
+  // Everyone working that day, with the store their shift is at
+  const entries = staff
+    .map((s) => {
+      const v = grid[key(day, s.id)];
+      if (!v) return null;
+      const t = typeById.get(v.typeId);
+      const start = toMin(v.start);
+      let end = toMin(v.end);
+      if (end <= start) end += 1440;
+      return { s, v, t, storeId: t?.storeId ?? s.storeId, start, end, dirty: !same(grid[key(day, s.id)], orig[key(day, s.id)]) };
+    })
+    .filter((e): e is NonNullable<typeof e> => !!e)
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+
+  return (
+    <section className="day-overview">
+      <div className="row-between">
+        <strong>รายวัน · ใครเข้างานก่อน-หลัง</strong>
+        <span className="small muted">{fmtDate(day, { weekday: 'long', day: 'numeric', month: 'short' })}</span>
+      </div>
+      <div className="day-chips">
+        {days.map((d) => (
+          <button key={d} className={`day-chip ${d === day ? 'active' : ''} ${d === today ? 'is-today' : ''}`} onClick={() => onDay(d)}>
+            {fmtDate(d, { weekday: 'short' })}
+            <strong>{fmtDate(d, { day: 'numeric' })}</strong>
+          </button>
+        ))}
+      </div>
+
+      {stores.map((st) => {
+        const list = entries.filter((e) => e.storeId === st.id);
+        const open = !closed.has(st.id);
+        const from = list.length ? Math.floor(Math.min(...list.map((e) => e.start)) / 60) * 60 : 0;
+        const to = list.length ? Math.ceil(Math.max(...list.map((e) => e.end)) / 60) * 60 : 0;
+        const span = Math.max(60, to - from);
+        const pct = (m: number) => `${((m - from) / span) * 100}%`;
+        const ticks: number[] = [];
+        const step = span > 12 * 60 ? 180 : 120;
+        for (let m = from; m <= to; m += step) ticks.push(m);
+        return (
+          <div key={st.id} className={`store-day ${open ? 'open' : ''}`}>
+            <button className="store-day-head" onClick={() => onToggle(st.id)} aria-expanded={open}>
+              <span className="chev">▶</span>
+              <span className="store-day-title">{short.get(st.id) ?? st.name}</span>
+              <span className="store-day-meta">
+                {list.length ? `${list.length} คน · ${fmtH(from)}–${fmtH(to)}` : 'ไม่มีคนทำงาน'}
+              </span>
+            </button>
+            {open && (
+              <div className="store-day-body">
+                {list.length === 0 ? (
+                  <div className="day-empty">วันนี้ยังไม่มีกะที่สาขานี้</div>
+                ) : (
+                  <>
+                    <div className="day-axis">
+                      {ticks.map((m) => (
+                        <span key={m} style={{ left: pct(m) }}>
+                          {fmtH(m)}
+                        </span>
+                      ))}
+                    </div>
+                    {list.map((e, i) => (
+                      <div key={e.s.id} className="day-row-item" onClick={() => onEdit(e.s, day)}>
+                        <span className="day-order">{i + 1}</span>
+                        <div className="day-who">
+                          <strong>{e.s.nickname || e.s.name}</strong>
+                          <span>
+                            {e.v.start}–{e.v.end}
+                            {e.t && isAdjusted(e.v, e.t) ? ' ✎' : ''}
+                          </span>
+                        </div>
+                        <div className="day-track" style={{ ['--hours' as string]: String(span / 60) }}>
+                          <div
+                            className={`day-bar ${e.t ? `cell-t${toneOf.get(e.t.id)}` : 'cell-custom'} ${e.dirty ? 'cell-dirty' : ''}`}
+                            style={{ left: pct(e.start), width: `calc(${((e.end - e.start) / span) * 100}%)` }}
+                          >
+                            {e.t?.name ?? 'กำหนดเอง'}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+const withNote = (text: string, note: string) => (note ? `${text}\n\n📝 ${note}` : text);
+
+/** Preview each person's shift message, then push it to them on LINE. */
+function BroadcastSheet({ from, to, onClose }: { from: string; to: string; onClose: () => void }) {
+  const [data, setData] = useState<BroadcastResponse | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .broadcast({ from, to, dryRun: true })
+      .then((r) => {
+        if (!alive) return;
+        setData(r);
+        setPicked(new Set(r.recipients.filter((x) => x.linked).map((x) => x.staffId)));
+      })
+      .catch((e) => alive && setError(errMsg(e)));
+    return () => {
+      alive = false;
+    };
+  }, [from, to]);
+
+  const results = new Map(data?.results?.map((r) => [r.staffId, r]) ?? []);
+  const sent = !!data?.results;
+
+  async function send() {
+    if (!window.confirm(`ส่งตารางกะทาง LINE ให้ ${picked.size} คน?`)) return;
+    setBusy(true);
+    setError('');
+    try {
+      setData(await api.broadcast({ from, to, note: note.trim(), staffIds: [...picked] }));
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-label="แจ้งกะทาง LINE" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-head">
+          <div>
+            <strong>📣 แจ้งกะทาง LINE</strong>
+            <div className="muted small">
+              {fmtDate(from, { day: 'numeric', month: 'short' })} – {fmtDate(to, { day: 'numeric', month: 'short', year: '2-digit' })} · แต่ละคนได้รับเฉพาะกะของตัวเอง
+            </div>
+          </div>
+          <button className="btn btn-icon btn-ghost" onClick={onClose} aria-label="ปิด">
+            ×
+          </button>
+        </div>
+
+        {!data && !error && <Spinner />}
+        {error && <ErrorBox message={error} />}
+
+        {data && (
+          <>
+            {!data.tokenSet && (
+              <div className="alert alert-amber small">
+                ยังไม่ได้เชื่อม LINE OA กับระบบ (LINE_MESSAGING_TOKEN) ดูตัวอย่างข้อความได้ แต่ยังส่งไม่ได้
+              </div>
+            )}
+            {data.quota && (
+              <p className="small muted">
+                โควตาข้อความ LINE เดือนนี้: ใช้ไป {data.quota.used}
+                {data.quota.limit != null ? ` / ${data.quota.limit}` : ''} · ครั้งนี้ใช้ {picked.size} ข้อความ
+              </p>
+            )}
+
+            {data.recipients.length === 0 ? (
+              <p className="muted">สัปดาห์นี้ยังไม่มีใครมีกะ</p>
+            ) : (
+              <ul className="list bc-list">
+                {data.recipients.map((r) => {
+                  const res = results.get(r.staffId);
+                  return (
+                    <li key={r.staffId} className="bc-item">
+                      <label className="bc-row">
+                        <input
+                          type="checkbox"
+                          checked={picked.has(r.staffId)}
+                          disabled={!r.linked || sent}
+                          onChange={(e) => {
+                            const n = new Set(picked);
+                            if (e.target.checked) n.add(r.staffId);
+                            else n.delete(r.staffId);
+                            setPicked(n);
+                          }}
+                        />
+                        <span className="bc-name">
+                          <strong>{r.name}</strong> <span className="muted small">{r.shiftCount} กะ</span>
+                        </span>
+                        {!r.linked && <span className="badge badge-gray">ยังไม่เชื่อม LINE</span>}
+                        {res?.ok && <span className="badge badge-green">ส่งแล้ว</span>}
+                        {res && !res.ok && <span className="badge badge-red">ส่งไม่สำเร็จ</span>}
+                      </label>
+                      {res?.error && <div className="small t-red">{res.error}</div>}
+                      <button className="link small" onClick={() => setOpen(open === r.staffId ? null : r.staffId)}>
+                        {open === r.staffId ? 'ซ่อนข้อความ' : 'ดูข้อความ'}
+                      </button>
+                      {open === r.staffId && <pre className="bc-preview">{withNote(r.text, note.trim())}</pre>}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {!sent && (
+              <label className="bc-note">
+                ข้อความเพิ่มเติมถึงทุกคน (ไม่บังคับ)
+                <textarea
+                  value={note}
+                  maxLength={300}
+                  rows={2}
+                  placeholder="เช่น สัปดาห์นี้มีประชุมวันจันทร์ 10:00"
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </label>
+            )}
+          </>
+        )}
+
+        <div className="actions">
+          <button className="btn btn-ghost" onClick={onClose}>
+            {sent ? 'ปิด' : 'ยกเลิก'}
+          </button>
+          {!sent && (
+            <button className="btn btn-primary" disabled={busy || !data?.tokenSet || picked.size === 0} onClick={send}>
+              {busy ? 'กำลังส่ง…' : `ส่ง (${picked.size} คน)`}
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -14,6 +14,11 @@ export interface Env {
   /** Random string used for /api/setup and for registering the first owner. */
   SETUP_KEY: string;
 
+  /** Messaging API channel access token of the staff LINE OA (for broadcasting shifts). Optional. */
+  LINE_MESSAGING_TOKEN?: string;
+  /** LIFF ID, used to put the app link in broadcast messages. Optional. */
+  LIFF_ID?: string;
+
   /** "true" only in local dev (.dev.vars): accepts "dev:<id>" instead of a LINE ID token. */
   DEV_AUTH?: string;
 }

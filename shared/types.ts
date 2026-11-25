@@ -249,3 +249,34 @@ export interface ApiErrorBody {
   error: string;
   detail?: unknown;
 }
+
+// ---------- Broadcast (LINE push of each person's shifts) ----------
+
+export interface BroadcastRequest {
+  from: string;
+  to: string;
+  note?: string; // optional line from the owner, appended to every message
+  staffIds?: string[]; // limit who receives it (default: everyone with shifts and LINE linked)
+  dryRun?: boolean; // preview only, nothing is sent
+}
+
+export interface BroadcastRecipient {
+  staffId: string;
+  name: string;
+  linked: boolean; // has a LINE account linked
+  shiftCount: number;
+  text: string; // message without the owner's note
+}
+
+export interface BroadcastResult {
+  staffId: string;
+  ok: boolean;
+  error?: string;
+}
+
+export interface BroadcastResponse {
+  tokenSet: boolean; // LINE_MESSAGING_TOKEN configured on the Worker
+  quota: { limit: number | null; used: number } | null; // this month's push message quota
+  recipients: BroadcastRecipient[];
+  results?: BroadcastResult[];
+}
