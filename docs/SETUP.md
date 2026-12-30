@@ -90,7 +90,7 @@ Create the sheet tabs and starting data: both stores (pinned from Google Maps), 
 curl -X POST https://cocomonkey-staff-api.<you>.workers.dev/api/setup -H "X-Setup-Key: <SETUP_KEY>"
 ```
 
-The Google Sheet should now have the tabs `Stores`, `Staff`, `ShiftTypes`, `Shifts`, `Settings` and `Attendance_YYYY-MM`. You can delete the default `Sheet1`.
+The Google Sheet should now have the tabs `Stores`, `Staff`, `ShiftTypes`, `Shifts`, `Leaves`, `Settings` and `Attendance_YYYY-MM`. You can delete the default `Sheet1`.
 
 Never set `DEV_AUTH` on the deployed Worker. It is for local development only.
 
@@ -139,6 +139,7 @@ The sheet is the database, and hand edits are fine with a few rules:
 - **Staff**: to add a new hire before they open the app, add a row with a unique `id` (e.g. `ST-fah`), their `nickname` and `status` = `active`. They pick that name when they register.
 - **ShiftTypes**: add or edit templates. Times can be typed as `08:30`. Changing a template does not rewrite shifts already scheduled.
 - **Shifts**: you can edit `start`/`end` for one day, or add a row by hand. A row without an `id` still works.
+- **Leaves**: created automatically on first use. `type` is `sick` or `dayoff`; `status` is `pending`, `approved`, `rejected` or `cancelled`. To record leave for someone by hand, add a row with a unique `id`, `staff_id`, `type`, `from`, `to` and `status`.
 - **Attendance_YYYY-MM**: one tab per month, created automatically. To fix a forgotten clock-out, add a row with `staff_id`, `type` = `OUT` and `timestamp` like `2026-11-19 17:30`.
 - **Settings**: late grace, OT minimum, OT rounding and GPS accuracy limit.
 

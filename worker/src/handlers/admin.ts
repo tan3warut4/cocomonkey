@@ -11,6 +11,7 @@ import type {
 import { calcDays, summarize } from '../attendance';
 import { type Ctx, displayName, readJson, requireOwner, requireUser } from '../ctx';
 import { load, rowRange, writeRow } from '../data';
+import { isOpenLeave, overlaps } from '../leave';
 import { SHEET, type Rec, shiftToRec, staffToRec, storeToRec, toRow } from '../schema';
 import {
   addDays,
@@ -119,7 +120,7 @@ function rosterRange(c: Ctx): { from: string; to: string } {
 }
 
 async function rosterData(c: Ctx, from: string, to: string): Promise<RosterResponse> {
-  const d = await load(c.sheets, { staff: true, stores: true, shiftTypes: true, shifts: true });
+  const d = await load(c.sheets, { staff: true, stores: true, shiftTypes: true, shifts: true, leaves: true });
   requireOwner(d, requireUser(c));
   return {
     from,
@@ -128,6 +129,7 @@ async function rosterData(c: Ctx, from: string, to: string): Promise<RosterRespo
     stores: d.stores,
     shiftTypes: d.shiftTypes,
     shifts: d.shifts.filter((s) => s.date >= from && s.date <= to),
+    leaves: d.leaves.filter((l) => isOpenLeave(l) && overlaps(l, from, to)),
   };
 }
 
@@ -243,6 +245,7 @@ export async function today(c: Ctx): Promise<TodayResponse> {
     stores: true,
     shiftTypes: true,
     shifts: true,
+    leaves: true,
     settings: true,
     months: monthsBetween(addDays(date, -1), date),
   });
@@ -251,6 +254,7 @@ export async function today(c: Ctx): Promise<TodayResponse> {
   const days = calcDays({
     staffIds: staff.map((s) => s.id),
     shifts: d.shifts,
+    leaves: d.leaves,
     punches: d.punches,
     settings: d.settings,
     from: date,
@@ -272,6 +276,7 @@ export async function report(c: Ctx): Promise<ReportResponse> {
     stores: true,
     shiftTypes: true,
     shifts: true,
+    leaves: true,
     settings: true,
     months: monthsBetween(addDays(from, -1), addDays(to, 1)),
   });
@@ -279,6 +284,7 @@ export async function report(c: Ctx): Promise<ReportResponse> {
   const days = calcDays({
     staffIds: d.staff.map((s) => s.id),
     shifts: d.shifts,
+    leaves: d.leaves,
     punches: d.punches,
     settings: d.settings,
     from,

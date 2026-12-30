@@ -4,6 +4,7 @@ A LINE LIFF web app for Cocomonkey (สาขาจุฬา and สาขาส
 
 - **Clock in / out by location.** The phone's GPS must be within the store radius (default 150 m). The server records the time, not the phone.
 - **Shift roster.** The owner assigns shift templates per day in a weekly grid, with "copy last week".
+- **Leave requests.** Staff send ลาป่วย (sick) or ขอหยุดงาน (day off) from the **ลางาน** tab and the owner approves or rejects. Leave shows in the roster and is not counted as absent.
 - **Late, early-leave and overtime calculation,** plus a monthly report and CSV export for payroll.
 - **Google Sheets is the database,** so the owner can read or fix any data directly in the sheet.
 
@@ -31,9 +32,10 @@ LINE app ──> LIFF web app (GitHub Pages, React + TS + Vite)
 
 | Path | What |
 |---|---|
-| `web/` | LIFF front end (Thai UI). Staff: ลงเวลา, กะของฉัน, ประวัติ. Owner: จัดการร้าน (วันนี้, ตารางกะ, รายงาน, พนักงาน, สาขา) |
+| `web/` | LIFF front end (Thai UI). Staff: ลงเวลา, กะของฉัน, ลางาน, ประวัติ. Owner also gets คำขอของพนักงาน under ลางาน, and จัดการร้าน (วันนี้, ตารางกะ, รายงาน, พนักงาน, สาขา) |
 | `worker/` | Cloudflare Worker API |
 | `worker/src/attendance.ts` | Late / OT rules (unit-tested in `attendance.test.ts`) |
+| `worker/src/leave.ts` | Leave request rules (also tested in `attendance.test.ts`) |
 | `shared/types.ts` | Types shared by both |
 | `.github/workflows/deploy-web.yml` | Builds `web/` and publishes to GitHub Pages |
 | `docs/SETUP.md` | **Step-by-step setup: Google, LINE, Cloudflare, GitHub** |
@@ -72,6 +74,9 @@ cd worker && npm test                  # late/OT + date parsing tests
 - **Regular minutes** = time worked inside the shift minus the break. Arriving early is not paid.
 - **Overnight shifts** (end time earlier than start) end the next day.
 - **Punches with no shift** are reported as "นอกตาราง" (unscheduled) for the owner to decide. They are not added to regular hours or OT.
+- **Approved leave** (full days): a shift with no clock-in counts as ลาป่วย / ลาหยุด instead of absent, and is left out of the scheduled-shift count. Leave days are counted per calendar day, including days with no shift. If the person clocks in anyway, the work counts as usual.
+- **Leave and the roster:** approving does not delete the shift. The leave takes priority over it (roster totals and LINE shift messages skip it), so taking the approval back restores the shift.
+- **Leave limits:** sick leave can be filed up to 30 days back, day off only from today on; 30 days per request, no overlapping requests.
 - **Forgotten clock-outs** show as "ลืมลงเวลาออก". To fix one, add a row in that month's `Attendance_YYYY-MM` tab: `type = OUT`, `staff_id`, and `timestamp` like `2026-11-19 17:30`.
 
 See `docs/SETUP.md` for deployment and day-to-day operation.

@@ -1,8 +1,9 @@
-import type { BroadcastResponse, RosterCell, RosterResponse, ShiftType, Staff, Store } from '@shared/types';
+import type { BroadcastResponse, LeaveRequest, RosterCell, RosterResponse, ShiftType, Staff, Store } from '@shared/types';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ErrorBox, Pager, Spinner } from '../../components/ui';
 import { api, errMsg } from '../../lib/api';
 import { addDays, fmtDate, fmtMin, todayStr, weekStart } from '../../lib/format';
+import { LEAVE_LABEL, fmtLeaveRange, leaveOn } from '../../lib/leave';
 
 const key = (date: string, staffId: string) => `${date}|${staffId}`;
 
@@ -108,7 +109,17 @@ export default function RosterView() {
   const typeById = new Map(data.shiftTypes.map((t) => [t.id, t]));
   const toneOf = new Map(data.shiftTypes.map((t, i) => [t.id, i % 6]));
   const short = shortNames(data.stores);
-  const staff = data.staff.filter((s) => storeFilter === 'all' || s.storeId === storeFilter);
+  // Admins rarely have a shift, so they go last (sort is stable: the order within each group is kept)
+  const staff = data.staff
+    .filter((s) => storeFilter === 'all' || s.storeId === storeFilter)
+    .sort((a, b) => Number(a.role === 'owner') - Number(b.role === 'owner'));
+  const leaveFor = (staffId: string, date: string) => leaveOn(data.leaves ?? [], staffId, date);
+  const isOff = (staffId: string, date: string) => leaveFor(staffId, date)?.status === 'approved';
+  const selLeaves = data.staff.flatMap((s) => {
+    const l = leaveFor(s.id, selDay);
+    const shiftStore = typeById.get(grid[key(selDay, s.id)]?.typeId ?? '')?.storeId;
+    return l && (storeFilter === 'all' || s.storeId === storeFilter || shiftStore === storeFilter) ? [{ s, l }] : [];
+  });
 
   async function copyPrevWeek() {
     setBusy(true);
@@ -184,6 +195,7 @@ export default function RosterView() {
         stores={data.stores.filter((st) => st.active && (storeFilter === 'all' || st.id === storeFilter))}
         grid={grid}
         orig={orig}
+        leaves={selLeaves}
         typeById={typeById}
         toneOf={toneOf}
         short={short}
@@ -223,16 +235,27 @@ export default function RosterView() {
                   const t = v ? typeById.get(v.typeId) : undefined;
                   const adjusted = !!v && isAdjusted(v, t);
                   const isDirty = !same(grid[k], orig[k]);
+                  const leave = leaveFor(s.id, d);
+                  const onLeave = leave?.status === 'approved';
                   return (
                     <td key={d}>
                       <button
                         type="button"
-                        className={`cell ${t ? `cell-t${toneOf.get(t.id)}` : v ? 'cell-custom' : 'cell-off'} ${isDirty ? 'cell-dirty' : ''}`}
-                        aria-label={`${s.nickname || s.name} ${d}`}
+                        className={`cell ${onLeave ? `cell-leave cell-leave-${leave.type}` : t ? `cell-t${toneOf.get(t.id)}` : v ? 'cell-custom' : 'cell-off'} ${leave && !onLeave ? 'cell-leave-pending' : ''} ${isDirty ? 'cell-dirty' : ''}`}
+                        aria-label={`${s.nickname || s.name} ${d}${leave ? ` ${LEAVE_LABEL[leave.type]}${onLeave ? '' : ' รออนุมัติ'}` : ''}`}
                         onClick={() => setEditing({ staff: s, date: d })}
                       >
                         <span className="cell-label">
-                          {v ? (
+                          {onLeave ? (
+                            <>
+                              <strong>{LEAVE_LABEL[leave.type]}</strong>
+                              {v && (
+                                <span className="cell-time is-struck">
+                                  {v.start}–{v.end}
+                                </span>
+                              )}
+                            </>
+                          ) : v ? (
                             <>
                               <strong>
                                 {t?.name ?? 'กำหนดเอง'}
@@ -246,6 +269,7 @@ export default function RosterView() {
                           ) : (
                             <span className="muted">หยุด</span>
                           )}
+                          {leave && !onLeave && <span className="cell-tag">ขอ{LEAVE_LABEL[leave.type]}</span>}
                         </span>
                       </button>
                     </td>
@@ -259,7 +283,7 @@ export default function RosterView() {
               <th className="sticky-col small">รวม (คน)</th>
               {days.map((d) => (
                 <td key={d} className="center small">
-                  {staff.filter((s) => grid[key(d, s.id)]).length}
+                  {staff.filter((s) => grid[key(d, s.id)] && !isOff(s.id, d)).length}
                 </td>
               ))}
             </tr>
@@ -284,7 +308,7 @@ export default function RosterView() {
       </button>
       {dirty.length > 0 && <p className="small muted center">บันทึกตารางก่อน จึงจะแจ้งพนักงานได้</p>}
       <p className="muted small">
-        แตะช่องเพื่อเลือกกะ หรือปรับเวลาเฉพาะคนเฉพาะวัน (✎ = ปรับเวลาจากปกติ) · 1 คนมีได้ 1 กะต่อวัน
+        แตะช่องเพื่อเลือกกะ หรือปรับเวลาเฉพาะคนเฉพาะวัน (✎ = ปรับเวลาจากปกติ) · 1 คนมีได้ 1 กะต่อวัน · วันที่ลาไม่นับในยอดรวม (อนุมัติได้ที่เมนู ลางาน)
       </p>
 
       {broadcasting && <BroadcastSheet from={from} to={addDays(from, 6)} onClose={() => setBroadcasting(false)} />}
@@ -294,6 +318,7 @@ export default function RosterView() {
           staff={editing.staff}
           date={editing.date}
           value={grid[key(editing.date, editing.staff.id)] ?? null}
+          leave={leaveFor(editing.staff.id, editing.date)}
           types={types}
           stores={data.stores.filter((st) => st.active)}
           onClose={() => setEditing(null)}
@@ -311,6 +336,7 @@ function ShiftEditor({
   staff,
   date,
   value,
+  leave,
   types,
   stores,
   onClose,
@@ -319,6 +345,7 @@ function ShiftEditor({
   staff: Staff;
   date: string;
   value: CellVal | null;
+  leave: LeaveRequest | null;
   types: ShiftType[];
   stores: Store[];
   onClose: () => void;
@@ -350,6 +377,13 @@ function ShiftEditor({
             ×
           </button>
         </div>
+
+        {leave && (
+          <div className="alert alert-amber small">
+            {LEAVE_LABEL[leave.type]} {fmtLeaveRange(leave)}
+            {leave.status === 'approved' ? ' · อนุมัติแล้ว กะที่เลือกจะยังไม่มีผลในวันลา' : ' · รออนุมัติที่เมนู ลางาน'}
+          </div>
+        )}
 
         {legacy && (
           <p className="small t-amber">
@@ -444,6 +478,7 @@ function DayOverview({
   stores,
   grid,
   orig,
+  leaves,
   typeById,
   toneOf,
   short,
@@ -459,6 +494,7 @@ function DayOverview({
   stores: Store[];
   grid: Grid;
   orig: Grid;
+  leaves: { s: Staff; l: LeaveRequest }[]; // who is off (or asking to be) on the selected day
   typeById: Map<string, ShiftType>;
   toneOf: Map<string, number>;
   short: Map<string, string>;
@@ -466,8 +502,10 @@ function DayOverview({
   onToggle: (storeId: string) => void;
   onEdit: (s: Staff, date: string) => void;
 }) {
+  const off = new Set(leaves.filter((x) => x.l.status === 'approved').map((x) => x.s.id));
   // Everyone working that day, with the store their shift is at
   const entries = staff
+    .filter((s) => !off.has(s.id))
     .map((s) => {
       const v = grid[key(day, s.id)];
       if (!v) return null;
@@ -494,6 +532,18 @@ function DayOverview({
           </button>
         ))}
       </div>
+
+      {leaves.length > 0 && (
+        <div className="day-leaves">
+          <span className="small muted">ลา</span>
+          {leaves.map(({ s, l }) => (
+            <span key={s.id} className={`badge leave-badge leave-${l.type}`}>
+              {s.nickname || s.name} · {LEAVE_LABEL[l.type]}
+              {l.status === 'pending' && ' (รออนุมัติ)'}
+            </span>
+          ))}
+        </div>
+      )}
 
       {stores.map((st) => {
         const list = entries.filter((e) => e.storeId === st.id);

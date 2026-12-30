@@ -11,6 +11,7 @@ import type {
 import { type Ctx, readJson, requireOwner, requireUser } from '../ctx';
 import { load } from '../data';
 import type { Env } from '../env';
+import { approvedLeaveOn } from '../leave';
 import { daysBetween, isDateStr } from '../time';
 import { HttpError, str } from '../util';
 
@@ -118,7 +119,7 @@ export async function broadcast(c: Ctx): Promise<BroadcastResponse> {
   }
   const note = str(body.note).slice(0, 300);
 
-  const d = await load(c.sheets, { staff: true, stores: true, shiftTypes: true, shifts: true });
+  const d = await load(c.sheets, { staff: true, stores: true, shiftTypes: true, shifts: true, leaves: true });
   requireOwner(d, requireUser(c));
   const stores = new Map(d.stores.map((s) => [s.id, s]));
   const types = new Map(d.shiftTypes.map((t) => [t.id, t]));
@@ -126,7 +127,9 @@ export async function broadcast(c: Ctx): Promise<BroadcastResponse> {
   const recipients: BroadcastRecipient[] = [];
   for (const person of d.staff) {
     if (person.status !== 'active') continue;
-    const shifts = d.shifts.filter((s) => s.staffId === person.id && s.date >= from && s.date <= to);
+    const shifts = d.shifts.filter(
+      (s) => s.staffId === person.id && s.date >= from && s.date <= to && !approvedLeaveOn(d.leaves, person.id, s.date),
+    );
     if (!shifts.length) continue;
     recipients.push({
       staffId: person.id,

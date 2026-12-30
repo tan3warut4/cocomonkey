@@ -69,6 +69,7 @@ export async function setup(c: Ctx) {
     [SHEET.staff, HEADERS.Staff],
     [SHEET.shiftTypes, HEADERS.ShiftTypes],
     [SHEET.shifts, HEADERS.Shifts],
+    [SHEET.leaves, HEADERS.Leaves],
     [SHEET.settings, HEADERS.Settings],
     [attendanceSheet(bkkMonth(Date.now())), HEADERS.Attendance],
   ];

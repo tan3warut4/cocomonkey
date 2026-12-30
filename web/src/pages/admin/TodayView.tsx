@@ -4,6 +4,7 @@ import { Card, ErrorBox, Flags, Spinner, Stat } from '../../components/ui';
 import { api, errMsg } from '../../lib/api';
 import { fmtDate, hhmm, staffName } from '../../lib/format';
 import { RefreshIcon } from '../../components/ui';
+import { isLeaveDay } from '../../lib/leave';
 
 export default function TodayView() {
   const [data, setData] = useState<TodayResponse | null>(null);
@@ -29,6 +30,7 @@ export default function TodayView() {
   const late = data.days.filter((d) => d.lateMin > 0).length;
   const notIn = data.days.filter((d) => d.flags.includes('not_in_yet') || d.flags.includes('absent')).length;
   const staffById = new Map(data.staff.map((s) => [s.id, s]));
+  const onLeave = data.days.filter(isLeaveDay);
   const storeOf = (d: DayRecord) => d.storeId || d.inStoreId || '';
 
   return (
@@ -47,7 +49,7 @@ export default function TodayView() {
       {data.stores
         .filter((s) => s.active)
         .map((store) => {
-          const rows = data.days.filter((d) => storeOf(d) === store.id);
+          const rows = data.days.filter((d) => storeOf(d) === store.id && !isLeaveDay(d));
           return (
             <Card key={store.id} title={store.name}>
               {rows.length === 0 ? (
@@ -76,6 +78,25 @@ export default function TodayView() {
             </Card>
           );
         })}
+      {onLeave.length > 0 && (
+        <Card title={`ลาวันนี้ (${onLeave.length})`}>
+          <ul className="list">
+            {onLeave.map((d, i) => (
+              <li key={`${d.staffId}-${i}`} className="today-row">
+                <div>
+                  <strong>{staffName(staffById.get(d.staffId))}</strong>
+                  {d.shiftId && (
+                    <div className="muted small">
+                      เดิมมีกะ {d.shiftName} {d.schedStart}–{d.schedEnd}
+                    </div>
+                  )}
+                </div>
+                <Flags flags={d.flags} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
     </div>
   );
 }

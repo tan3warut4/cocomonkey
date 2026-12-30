@@ -1,9 +1,14 @@
 import type {
+  AdminLeavesResponse,
   BroadcastRequest,
   BroadcastResponse,
+  LeaveCreateRequest,
+  LeaveDecisionRequest,
+  LeaveRequest,
   LoginResponse,
   MeResponse,
   MyAttendanceResponse,
+  MyLeavesResponse,
   PunchRequest,
   PunchResponse,
   RegisterRequest,
@@ -70,6 +75,9 @@ export const api = {
   register: (b: RegisterRequest) => request<MeResponse>('POST', '/api/register', b),
   punch: (b: PunchRequest) => request<PunchResponse>('POST', '/api/punch', b),
   myAttendance: (month: string) => request<MyAttendanceResponse>('GET', `/api/my/attendance?month=${month}`),
+  myLeaves: () => request<MyLeavesResponse>('GET', '/api/leaves'),
+  createLeave: (b: LeaveCreateRequest) => request<{ leave: LeaveRequest }>('POST', '/api/leaves', b),
+  cancelLeave: (id: string) => request<{ leave: LeaveRequest }>('POST', `/api/leaves/${encodeURIComponent(id)}/cancel`, {}),
 
   staff: () => request<{ staff: Staff[]; stores: Store[] }>('GET', '/api/admin/staff'),
   updateStaff: (id: string, b: StaffUpdateRequest) =>
@@ -81,6 +89,9 @@ export const api = {
   today: () => request<TodayResponse>('GET', '/api/admin/today'),
   report: (month: string) => request<ReportResponse>('GET', `/api/admin/report?month=${month}`),
   broadcast: (b: BroadcastRequest) => request<BroadcastResponse>('POST', '/api/admin/broadcast', b),
+  leaves: () => request<AdminLeavesResponse>('GET', '/api/admin/leaves'),
+  decideLeave: (id: string, b: LeaveDecisionRequest) =>
+    request<AdminLeavesResponse>('POST', `/api/admin/leaves/${encodeURIComponent(id)}`, b),
 };
 
 export const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));

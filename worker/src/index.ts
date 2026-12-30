@@ -3,6 +3,7 @@ import type { Ctx, Handler } from './ctx';
 import { type Env, checkEnv } from './env';
 import * as admin from './handlers/admin';
 import { broadcast } from './handlers/broadcast';
+import * as leave from './handlers/leave';
 import { setup } from './handlers/setup';
 import * as staff from './handlers/staff';
 import { Sheets, SheetsError } from './sheets';
@@ -37,6 +38,9 @@ on('GET', '/api/me', staff.getMe);
 on('POST', '/api/register', staff.register);
 on('POST', '/api/punch', staff.punch);
 on('GET', '/api/my/attendance', staff.myAttendance);
+on('GET', '/api/leaves', leave.myLeaves);
+on('POST', '/api/leaves', leave.createLeave);
+on('POST', '/api/leaves/:id/cancel', leave.cancelLeave);
 
 on('GET', '/api/admin/staff', admin.listStaff);
 on('POST', '/api/admin/staff/:id', admin.updateStaff);
@@ -46,6 +50,8 @@ on('PUT', '/api/admin/roster', admin.saveRoster);
 on('GET', '/api/admin/today', admin.today);
 on('GET', '/api/admin/report', admin.report);
 on('POST', '/api/admin/broadcast', broadcast);
+on('GET', '/api/admin/leaves', leave.listLeaves);
+on('POST', '/api/admin/leaves/:id', leave.decideLeave);
 
 function corsHeaders(req: Request, env: Env): Record<string, string> {
   const origin = req.headers.get('origin') ?? '';

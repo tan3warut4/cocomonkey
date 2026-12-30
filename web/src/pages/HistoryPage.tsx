@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Card, ErrorBox, Flags, Pager, Spinner, Stat } from '../components/ui';
 import { api, errMsg } from '../lib/api';
 import { addMonths, fmtDate, fmtMin, fmtMonth, hhmm, thisMonth } from '../lib/format';
+import { isLeaveDay } from '../lib/leave';
 
 export default function HistoryPage() {
   const [month, setMonth] = useState(thisMonth);
@@ -42,6 +43,9 @@ export default function HistoryPage() {
             <Stat label="สาย" value={s.lateCount} sub={s.lateMin ? fmtMin(s.lateMin) : 'ครั้ง'} tone={s.lateCount ? 'amber' : ''} />
             <Stat label="OT" value={fmtMin(s.otMin)} tone={s.otMin ? 'blue' : ''} />
             <Stat label="ขาด / ลืมลงเวลา" value={`${s.absent} / ${s.missingPunch}`} tone={s.absent + s.missingPunch ? 'red' : ''} />
+            {!!(s.leaveSickDays || s.leaveDayoffDays) && (
+              <Stat label="ลาป่วย / ลาหยุด" value={`${s.leaveSickDays} / ${s.leaveDayoffDays}`} sub="วัน" />
+            )}
           </div>
           <Card title="รายวัน">
             {data.days.length === 0 ? (
@@ -58,14 +62,16 @@ export default function HistoryPage() {
                             {d.shiftName} {d.schedStart}–{d.schedEnd}
                           </span>
                         ) : (
-                          <span className="muted small">ไม่มีกะ</span>
+                          !isLeaveDay(d) && <span className="muted small">ไม่มีกะ</span>
                         )}
                       </div>
-                      <div className="mono">
-                        {hhmm(d.inTs)} → {hhmm(d.outTs)}
-                        {d.lateMin > 0 && <span className="t-amber"> · สาย {d.lateMin} นาที</span>}
-                        {d.otMin > 0 && <span className="t-blue"> · OT {fmtMin(d.otMin)}</span>}
-                      </div>
+                      {!isLeaveDay(d) && (
+                        <div className="mono">
+                          {hhmm(d.inTs)} → {hhmm(d.outTs)}
+                          {d.lateMin > 0 && <span className="t-amber"> · สาย {d.lateMin} นาที</span>}
+                          {d.otMin > 0 && <span className="t-blue"> · OT {fmtMin(d.otMin)}</span>}
+                        </div>
+                      )}
                       {d.breakTakenMin !== undefined && (
                         <div className={`small ${d.overBreakMin ? 't-amber' : 'muted'}`}>
                           พัก {d.breakTakenMin} นาที{d.breakMin ? ` จาก ${d.breakMin}` : ''}

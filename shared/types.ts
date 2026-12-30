@@ -50,6 +50,25 @@ export interface Shift {
   note: string;
 }
 
+/** sick = ลาป่วย, dayoff = ขอหยุดงาน */
+export type LeaveType = 'sick' | 'dayoff';
+export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+/** A full-day leave request covering from..to (inclusive). */
+export interface LeaveRequest {
+  id: string;
+  staffId: string;
+  type: LeaveType;
+  from: string; // YYYY-MM-DD
+  to: string; // YYYY-MM-DD
+  reason: string;
+  status: LeaveStatus;
+  createdAt: string;
+  decidedBy: string; // name of the owner who approved/rejected
+  decidedAt: string;
+  decisionNote: string;
+}
+
 export interface Punch {
   id: string;
   ms: number; // epoch ms
@@ -84,6 +103,8 @@ export type DayFlag =
   | 'in_progress'
   | 'on_break'
   | 'over_break'
+  | 'leave_sick'
+  | 'leave_dayoff'
   | 'ot';
 
 export interface DayRecord {
@@ -123,6 +144,8 @@ export interface StaffSummary {
   missingPunch: number;
   overBreakCount: number;
   overBreakMin: number;
+  leaveSickDays: number; // approved leave days not worked
+  leaveDayoffDays: number;
 }
 
 // ---------- API payloads ----------
@@ -147,6 +170,8 @@ export interface MeResponse {
   todayPunches: Punch[];
   todayShifts: Shift[];
   upcomingShifts: Shift[]; // today + 13 days
+  upcomingLeaves: LeaveRequest[]; // own pending/approved leave in the same 14 days
+  pendingLeaveCount: number; // requests waiting for a decision (owner only, else 0)
   serverTime: string;
 }
 
@@ -187,6 +212,7 @@ export interface RosterResponse {
   stores: Store[];
   shiftTypes: ShiftType[];
   shifts: Shift[];
+  leaves: LeaveRequest[]; // pending + approved, overlapping the range
 }
 
 export interface RosterCell {
@@ -227,6 +253,29 @@ export interface MyAttendanceResponse {
   month: string;
   summary: StaffSummary;
   days: DayRecord[];
+}
+
+export interface LeaveCreateRequest {
+  type: LeaveType;
+  from: string;
+  to: string;
+  reason?: string;
+}
+
+export interface LeaveDecisionRequest {
+  status: 'approved' | 'rejected';
+  note?: string;
+}
+
+export interface MyLeavesResponse {
+  leaves: LeaveRequest[];
+}
+
+export interface AdminLeavesResponse {
+  staff: Staff[];
+  shiftTypes: ShiftType[];
+  leaves: LeaveRequest[];
+  pendingShifts: Shift[]; // shifts already scheduled on the days of pending requests
 }
 
 export interface StaffUpdateRequest {

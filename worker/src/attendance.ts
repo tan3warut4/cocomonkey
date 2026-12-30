@@ -12,9 +12,12 @@
 // - OT: minutes after shift end, counted only if >= ot_min_minutes, rounded down to ot_round_minutes.
 // - Sessions with no matching shift are "unscheduled": their minutes (minus clocked breaks) are
 //   reported separately for the owner to decide, not added to regular or OT.
+// - Approved leave: a shift with no clock-in on a leave day is "leave", not absent. A leave day with
+//   no shift and no work gets its own record. If the person clocks in anyway, the work counts as usual.
 
-import type { DayFlag, DayRecord, Punch, Settings, Shift, StaffSummary } from '../../shared/types';
-import { DAY_MS, bkkToMs } from './time';
+import type { DayFlag, DayRecord, LeaveRequest, LeaveType, Punch, Settings, Shift, StaffSummary } from '../../shared/types';
+import { approvedLeaveOn } from './leave';
+import { DAY_MS, addDays, bkkToMs } from './time';
 
 export const OPEN_MAX_MS = 20 * 3600_000; // an IN older than this without OUT is considered forgotten
 const MATCH_BEFORE_MS = 4 * 3600_000; // how early an IN can be and still count for a shift
@@ -128,10 +131,13 @@ function buildSessions(punches: Punch[]): Session[] {
   return out;
 }
 
+const LEAVE_FLAG: Record<LeaveType, DayFlag> = { sick: 'leave_sick', dayoff: 'leave_dayoff' };
+
 export interface CalcInput {
   staffIds: string[];
   shifts: Shift[];
   punches: Punch[];
+  leaves?: LeaveRequest[]; // only approved ones have an effect
   settings: Settings;
   from: string; // inclusive YYYY-MM-DD
   to: string; // inclusive YYYY-MM-DD
@@ -142,6 +148,7 @@ export interface CalcInput {
 export function calcDays(input: CalcInput): DayRecord[] {
   const { settings: st, from, to, nowMs } = input;
   const records: DayRecord[] = [];
+  const leaves = (input.leaves ?? []).filter((l) => l.status === 'approved');
 
   for (const staffId of input.staffIds) {
     const punches = input.punches.filter((p) => p.staffId === staffId).sort((a, b) => a.ms - b.ms);
@@ -184,7 +191,9 @@ export function calcDays(input: CalcInput): DayRecord[] {
       };
 
       if (!sess || !sess.in) {
-        rec.flags.push(nowMs < startMs ? 'upcoming' : nowMs < endMs ? 'not_in_yet' : 'absent');
+        const leave = approvedLeaveOn(leaves, staffId, sh.date);
+        if (leave) rec.flags.push(LEAVE_FLAG[leave.type]);
+        else rec.flags.push(nowMs < startMs ? 'upcoming' : nowMs < endMs ? 'not_in_yet' : 'absent');
         records.push(rec);
         continue;
       }
@@ -257,6 +266,29 @@ export function calcDays(input: CalcInput): DayRecord[] {
         flags,
       });
     }
+
+    // Leave days with nothing else on them (no shift was scheduled, nobody clocked in)
+    const taken = new Set(records.filter((r) => r.staffId === staffId).map((r) => r.date));
+    for (const l of leaves) {
+      if (l.staffId !== staffId) continue;
+      const last = l.to < to ? l.to : to;
+      for (let date = l.from > from ? l.from : from; date <= last; date = addDays(date, 1)) {
+        if (taken.has(date)) continue;
+        taken.add(date);
+        records.push({
+          date,
+          staffId,
+          storeId: '',
+          lateMin: 0,
+          earlyLeaveMin: 0,
+          regularMin: 0,
+          otMin: 0,
+          unscheduledMin: 0,
+          overBreakMin: 0,
+          flags: [LEAVE_FLAG[l.type]],
+        });
+      }
+    }
   }
 
   return records.sort(
@@ -285,9 +317,15 @@ export function summarize(days: DayRecord[], staff: { id: string; name: string }
       missingPunch: 0,
       overBreakCount: 0,
       overBreakMin: 0,
+      leaveSickDays: 0,
+      leaveDayoffDays: 0,
     };
+    const datesWith = (f: DayFlag) => new Set(mine.filter((d) => d.flags.includes(f)).map((d) => d.date)).size;
+    sum.leaveSickDays = datesWith('leave_sick');
+    sum.leaveDayoffDays = datesWith('leave_dayoff');
     for (const d of mine) {
-      if (d.shiftId && !d.flags.includes('upcoming')) sum.scheduled++;
+      const onLeave = d.flags.includes('leave_sick') || d.flags.includes('leave_dayoff');
+      if (d.shiftId && !d.flags.includes('upcoming') && !onLeave) sum.scheduled++; // leave is counted on its own
       if (d.shiftId && d.inTs) sum.attended++;
       if (d.flags.includes('absent')) sum.absent++;
       if (d.lateMin > 0) sum.lateCount++;

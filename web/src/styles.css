@@ -193,6 +193,10 @@ h2 {
   background: transparent;
   border-color: var(--line);
 }
+.btn-danger {
+  background: var(--red);
+  color: #fff;
+}
 .btn-small {
   min-height: 34px;
   padding: 0 12px;
@@ -608,6 +612,7 @@ select:focus {
   border-top: 1px solid var(--line);
 }
 .bottom-nav button {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -623,6 +628,20 @@ select:focus {
 .bottom-nav button.active {
   color: var(--green);
   font-weight: 600;
+}
+.nav-count {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 6px);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--red);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 18px;
 }
 .nav-icon {
   font-size: 1.25rem;
@@ -1163,4 +1182,71 @@ button.cell {
   border: 1px solid var(--line);
   border-radius: 10px;
   resize: vertical;
+}
+
+/* ---------- leave ---------- */
+.leave-types {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.leave-types .opt {
+  text-align: center;
+  font-weight: 600;
+}
+.date-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.form textarea {
+  font: inherit;
+  color: var(--ink);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  resize: vertical;
+}
+.leave-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 0;
+}
+.leave-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.leave-badge.leave-sick {
+  background: var(--red-soft);
+  color: var(--red);
+}
+.leave-badge.leave-dayoff {
+  background: var(--brown-soft);
+  color: var(--brown);
+}
+.is-struck {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+.cell-leave {
+  background: repeating-linear-gradient(135deg, var(--red-soft) 0 6px, #fff6f5 6px 12px);
+  color: var(--red);
+}
+.cell-leave-dayoff {
+  background: repeating-linear-gradient(135deg, var(--brown-soft) 0 6px, #fbf6f0 6px 12px);
+  color: var(--brown);
+}
+.cell-leave-pending {
+  outline: 2px dashed var(--amber);
+  outline-offset: -2px;
+}
+.cell-tag {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--amber);
+}
+.day-leaves {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }

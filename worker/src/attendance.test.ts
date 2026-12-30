@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Punch, Settings, Shift } from '../../shared/types';
+import type { LeaveRequest, Punch, Settings, Shift } from '../../shared/types';
 import { breakMinutes, calcDays, currentSession, openPunchOf, summarize } from './attendance';
+import { checkLeaveInput } from './leave';
+import { toLeave } from './schema';
 import { bkkDate, bkkIso, bkkTime, bkkToMs, cellDate, cellEpoch, cellTime, monthsBetween, weekStart } from './time';
 
 const S: Settings = { lateGraceMin: 5, otMinMin: 30, otRoundMin: 15, maxAccuracyM: 100 };
@@ -189,4 +191,55 @@ test('break punches outside a work session are ignored', () => {
 test('unscheduled session subtracts clocked breaks', () => {
   const [r] = run([], [p(D, '10:00', 'IN'), p(D, '12:00', 'BREAK_START'), p(D, '12:30', 'BREAK_END'), p(D, '14:00', 'OUT')]);
   assert.equal(r.unscheduledMin, 210);
+});
+
+// ---------- leave ----------
+
+function leave(from: string, to: string, type: LeaveRequest['type'] = 'sick', status: LeaveRequest['status'] = 'approved'): LeaveRequest {
+  return { id: `lv-${from}-${type}`, staffId: 'A', type, from, to, reason: '', status, createdAt: '', decidedBy: '', decidedAt: '', decisionNote: '' };
+}
+const runLeave = (shifts: Shift[], punches: Punch[], leaves: LeaveRequest[], from = D, to = D, nowMs = AFTER) =>
+  calcDays({ staffIds: ['A'], shifts, punches, leaves, settings: S, from, to, nowMs });
+
+test('approved leave replaces absent; pending or rejected leave does not', () => {
+  const sh = [shift(D, '08:30', '17:30')];
+  const days = runLeave(sh, [], [leave(D, D)]);
+  assert.deepEqual(days.map((d) => d.flags), [['leave_sick']]);
+  const [sum] = summarize(days, [{ id: 'A', name: 'A' }]);
+  assert.deepEqual([sum.absent, sum.scheduled, sum.leaveSickDays, sum.leaveDayoffDays], [0, 0, 1, 0]);
+  assert.deepEqual(runLeave(sh, [], [leave(D, D, 'sick', 'pending')])[0].flags, ['absent']);
+  assert.deepEqual(runLeave(sh, [], [leave(D, D, 'sick', 'rejected')])[0].flags, ['absent']);
+});
+
+test('leave without a shift gets its own days, clipped to the range', () => {
+  const days = runLeave([shift('2026-11-21', '08:30', '17:30')], [], [leave('2026-11-18', '2026-11-22', 'dayoff')], D, '2026-11-25');
+  assert.deepEqual(days.map((d) => d.date), ['2026-11-20', '2026-11-21', '2026-11-22']);
+  assert.ok(days.every((d) => d.flags.join() === 'leave_dayoff'));
+  assert.equal(summarize(days, [{ id: 'A', name: 'A' }])[0].leaveDayoffDays, 3);
+});
+
+test('working on a leave day counts as normal work', () => {
+  const punches = [p(D, '08:30', 'IN'), p(D, '17:30', 'OUT')];
+  const [r, ...rest] = runLeave([shift(D, '08:30', '17:30')], punches, [leave(D, D)]);
+  assert.equal(r.regularMin, 480);
+  assert.deepEqual(r.flags, []);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(runLeave([], punches, [leave(D, D)]).map((d) => d.flags), [['unscheduled']]);
+});
+
+test('leave request validation', () => {
+  const ok = (b: object) => checkLeaveInput(b, D);
+  assert.equal(ok({ type: 'sick', from: '2026-11-18', to: D }).from, '2026-11-18'); // sick may be backdated
+  assert.throws(() => ok({ type: 'dayoff', from: '2026-11-19', to: D }), /ย้อนหลัง/);
+  assert.throws(() => ok({ type: 'sick', from: '2026-09-01', to: '2026-09-01' }), /ย้อนหลัง/);
+  assert.throws(() => ok({ type: 'dayoff', from: '2026-11-22', to: '2026-11-21' }));
+  assert.throws(() => ok({ type: 'dayoff', from: '2026-11-31', to: '2026-12-01' })); // no such day
+  assert.throws(() => ok({ type: 'dayoff', from: '2026-12-01', to: '2026-12-31' }), /30 วัน/);
+  assert.throws(() => ok({ type: 'holiday', from: D, to: D }));
+});
+
+test('leave rows typed by hand in the sheet', () => {
+  const l = toLeave({ id: 'LV-1', staff_id: 'A', type: 'Sick', from: '21/11/2569', to: '', status: 'Approved' });
+  assert.deepEqual([l?.from, l?.to, l?.type, l?.status], ['2026-11-21', '2026-11-21', 'sick', 'approved']);
+  assert.equal(toLeave({ id: 'LV-2', staff_id: 'A', type: '', from: D }), null);
 });

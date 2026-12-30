@@ -24,6 +24,7 @@ import { type SessionUser, signSession, verifyLineIdToken } from '../auth';
 import { type Ctx, displayName, findMe, readJson, requireActive, requireUser } from '../ctx';
 import { appendRows, load, writeRow } from '../data';
 import { fmtDistance, haversineM, nearestStore } from '../geo';
+import { isOpenLeave, overlaps } from '../leave';
 import { HEADERS, SHEET, attendanceSheet, punchToRec, staffToRec, toRow } from '../schema';
 import type { Sheets } from '../sheets';
 import { addDays, bkkDate, bkkIso, bkkMonth, bkkTime, isMonthStr, monthRange, monthsBetween } from '../time';
@@ -39,6 +40,7 @@ async function buildMe(sheets: Sheets, user: SessionUser): Promise<MeResponse> {
     stores: true,
     shiftTypes: true,
     shifts: true,
+    leaves: true,
     settings: true,
     months: monthsBetween(bkkDate(nowMs - 86_400_000), today),
   });
@@ -59,6 +61,8 @@ async function buildMe(sheets: Sheets, user: SessionUser): Promise<MeResponse> {
     todayPunches: [],
     todayShifts: [],
     upcomingShifts: [],
+    upcomingLeaves: [],
+    pendingLeaveCount: 0,
     serverTime: bkkIso(nowMs),
   };
   if (!me || me.status !== 'active') return base;
@@ -73,6 +77,8 @@ async function buildMe(sheets: Sheets, user: SessionUser): Promise<MeResponse> {
     todayPunches: mine.filter((p) => p.date === today),
     todayShifts: myShifts.filter((s) => s.date === today).sort(byStart),
     upcomingShifts: myShifts.filter((s) => s.date >= today && s.date <= until).sort(byStart),
+    upcomingLeaves: d.leaves.filter((l) => l.staffId === me.id && isOpenLeave(l) && overlaps(l, today, until)),
+    pendingLeaveCount: me.role === 'owner' ? d.leaves.filter((l) => l.status === 'pending').length : 0,
   };
 }
 
@@ -272,6 +278,7 @@ export async function myAttendance(c: Ctx): Promise<MyAttendanceResponse> {
     staff: true,
     shiftTypes: true,
     shifts: true,
+    leaves: true,
     settings: true,
     months: monthsBetween(addDays(from, -1), addDays(to, 1)),
   });
@@ -279,6 +286,7 @@ export async function myAttendance(c: Ctx): Promise<MyAttendanceResponse> {
   const days = calcDays({
     staffIds: [me.id],
     shifts: d.shifts,
+    leaves: d.leaves,
     punches: d.punches,
     settings: d.settings,
     from,

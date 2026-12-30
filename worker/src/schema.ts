@@ -1,5 +1,5 @@
-import type { Punch, Settings, Shift, ShiftType, Staff, Store } from '../../shared/types';
-import { bkkDate, bkkIso, bkkTime, bkkToMs, cellDate, cellEpoch, cellTime } from './time';
+import type { LeaveRequest, LeaveStatus, Punch, Settings, Shift, ShiftType, Staff, Store } from '../../shared/types';
+import { bkkDate, bkkIso, bkkTime, bkkToMs, cellDate, cellEpoch, cellTime, daysBetween, isDateStr } from './time';
 import { bool, num, str } from './util';
 
 export const SHEET = {
@@ -7,6 +7,7 @@ export const SHEET = {
   staff: 'Staff',
   shiftTypes: 'ShiftTypes',
   shifts: 'Shifts',
+  leaves: 'Leaves',
   settings: 'Settings',
 } as const;
 
@@ -20,6 +21,21 @@ export const HEADERS: Record<CoreSheet | 'Attendance', string[]> = {
   Staff: ['id', 'line_user_id', 'line_name', 'name', 'nickname', 'phone', 'role', 'store_id', 'status', 'created_at'],
   ShiftTypes: ['id', 'store_id', 'name', 'start', 'end', 'break_min', 'active'],
   Shifts: ['id', 'date', 'staff_id', 'store_id', 'shift_type_id', 'start', 'end', 'break_min', 'note', 'updated_at'],
+  Leaves: [
+    'id',
+    'created_at',
+    'staff_id',
+    'staff_name',
+    'type',
+    'from',
+    'to',
+    'days',
+    'reason',
+    'status',
+    'decided_by',
+    'decided_at',
+    'decision_note',
+  ],
   Settings: ['key', 'value', 'description'],
   Attendance: [
     'id',
@@ -144,6 +160,30 @@ export function toShift(r: Rec, row: number): Shift | null {
   };
 }
 
+export function toLeave(r: Rec): LeaveRequest | null {
+  const id = str(r.id);
+  const staffId = str(r.staff_id);
+  const type = str(r.type).toLowerCase();
+  const from = cellDate(r.from);
+  const to = cellDate(r.to) || from;
+  if (!id || !staffId || (type !== 'sick' && type !== 'dayoff')) return null;
+  if (!isDateStr(from) || !isDateStr(to) || to < from) return null;
+  const st = str(r.status).toLowerCase();
+  return {
+    id,
+    staffId,
+    type,
+    from,
+    to,
+    reason: str(r.reason),
+    status: ['approved', 'rejected', 'cancelled'].includes(st) ? (st as LeaveStatus) : 'pending',
+    createdAt: str(r.created_at),
+    decidedBy: str(r.decided_by),
+    decidedAt: str(r.decided_at),
+    decisionNote: str(r.decision_note),
+  };
+}
+
 export function toPunch(r: Rec, row: number): Punch | null {
   const type = str(r.type).toUpperCase();
   const staffId = str(r.staff_id);
@@ -248,6 +288,24 @@ export function shiftToRec(s: Shift, updatedAt: string): Rec {
     break_min: s.breakMin,
     note: s.note,
     updated_at: updatedAt,
+  };
+}
+
+export function leaveToRec(l: LeaveRequest, staffName: string): Rec {
+  return {
+    id: l.id,
+    created_at: l.createdAt,
+    staff_id: l.staffId,
+    staff_name: staffName,
+    type: l.type,
+    from: l.from,
+    to: l.to,
+    days: daysBetween(l.from, l.to) + 1,
+    reason: l.reason,
+    status: l.status,
+    decided_by: l.decidedBy,
+    decided_at: l.decidedAt,
+    decision_note: l.decisionNote,
   };
 }
 

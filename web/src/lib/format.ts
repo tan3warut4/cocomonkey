@@ -89,10 +89,12 @@ export const FLAG_LABEL: Record<DayFlag, string> = {
   in_progress: 'กำลังทำงาน',
   on_break: 'กำลังพัก',
   over_break: 'พักเกิน',
+  leave_sick: 'ลาป่วย',
+  leave_dayoff: 'ลาหยุด',
   ot: 'OT',
 };
 
-export const FLAG_TONE: Record<DayFlag, 'red' | 'amber' | 'green' | 'blue' | 'gray'> = {
+export const FLAG_TONE: Record<DayFlag, 'red' | 'amber' | 'green' | 'blue' | 'gray' | 'brown'> = {
   late: 'amber',
   early_leave: 'amber',
   absent: 'red',
@@ -104,5 +106,7 @@ export const FLAG_TONE: Record<DayFlag, 'red' | 'amber' | 'green' | 'blue' | 'gr
   in_progress: 'green',
   on_break: 'amber',
   over_break: 'amber',
+  leave_sick: 'brown',
+  leave_dayoff: 'brown',
   ot: 'blue',
 };

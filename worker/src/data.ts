@@ -1,4 +1,4 @@
-import type { Punch, Settings, Shift, ShiftType, Staff, Store } from '../../shared/types';
+import type { LeaveRequest, Punch, Settings, Shift, ShiftType, Staff, Store } from '../../shared/types';
 import {
   HEADERS,
   SHEET,
@@ -7,6 +7,7 @@ import {
   type Table,
   attendanceSheet,
   parseTable,
+  toLeave,
   toPunch,
   toRow,
   toSettings,
@@ -23,6 +24,7 @@ export interface LoadSpec {
   stores?: boolean;
   shiftTypes?: boolean;
   shifts?: boolean;
+  leaves?: boolean;
   settings?: boolean;
   /** YYYY-MM months of attendance to read (missing tabs are skipped). */
   months?: string[];
@@ -34,12 +36,13 @@ export interface Loaded {
   stores: Store[];
   shiftTypes: ShiftType[];
   shifts: Shift[];
+  leaves: LeaveRequest[];
   settings: Settings;
   punches: Punch[]; // sorted by time
   /** sheet row number by entity id, per core sheet */
-  rowOf: Record<'staff' | 'stores' | 'shifts', Map<string, number>>;
+  rowOf: Record<'staff' | 'stores' | 'shifts' | 'leaves', Map<string, number>>;
   /** raw sheet record by entity id (to keep extra columns the owner added) */
-  recOf: Record<'staff' | 'stores' | 'shifts', Map<string, Rec>>;
+  recOf: Record<'staff' | 'stores' | 'shifts' | 'leaves', Map<string, Rec>>;
 }
 
 const fullRange = (name: string) => quoteRange(name, 'A1:Z');
@@ -51,6 +54,7 @@ export async function load(sheets: Sheets, spec: LoadSpec): Promise<Loaded> {
   if (spec.stores) core.push(SHEET.stores);
   if (spec.shiftTypes) core.push(SHEET.shiftTypes);
   if (spec.shifts) core.push(SHEET.shifts);
+  if (spec.leaves) core.push(SHEET.leaves);
   if (spec.settings) core.push(SHEET.settings);
   let att = [...new Set(spec.months ?? [])].map(attendanceSheet);
 
@@ -61,6 +65,11 @@ export async function load(sheets: Sheets, spec: LoadSpec): Promise<Loaded> {
     if (!(e instanceof SheetsError && e.isMissingRange)) throw e;
     // Some tab doesn't exist yet (usually a new month). Check which ones exist and retry.
     const titles = await sheets.titles();
+    if (spec.leaves && !titles.has(SHEET.leaves) && titles.has(SHEET.staff)) {
+      // Added after the first shops were set up: create it on first use, no need to run /api/setup again
+      await ensureSheet(sheets, SHEET.leaves, HEADERS.Leaves);
+      titles.add(SHEET.leaves);
+    }
     const missing = core.filter((n) => !titles.has(n));
     if (missing.length) {
       throw new HttpError(500, `ยังไม่ได้ตั้งค่า Google Sheet (ไม่พบแท็บ ${missing.join(', ')}) — เรียก /api/setup ก่อน`);
@@ -75,10 +84,11 @@ export async function load(sheets: Sheets, spec: LoadSpec): Promise<Loaded> {
     stores: [],
     shiftTypes: [],
     shifts: [],
+    leaves: [],
     settings: toSettings([]),
     punches: [],
-    rowOf: { staff: new Map(), stores: new Map(), shifts: new Map() },
-    recOf: { staff: new Map(), stores: new Map(), shifts: new Map() },
+    rowOf: { staff: new Map(), stores: new Map(), shifts: new Map(), leaves: new Map() },
+    recOf: { staff: new Map(), stores: new Map(), shifts: new Map(), leaves: new Map() },
   };
 
   core.forEach((name, i) => {
@@ -108,6 +118,13 @@ export async function load(sheets: Sheets, spec: LoadSpec): Promise<Loaded> {
           out.shifts.push(s);
           out.rowOf.shifts.set(s.id, row);
           out.recOf.shifts.set(s.id, data);
+        }
+      } else if (name === SHEET.leaves) {
+        const l = toLeave(data);
+        if (l) {
+          out.leaves.push(l);
+          out.rowOf.leaves.set(l.id, row);
+          out.recOf.leaves.set(l.id, data);
         }
       }
     }

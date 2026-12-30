@@ -4,6 +4,7 @@ import { Card, ErrorBox, Flags, Pager, Spinner } from '../../components/ui';
 import { api, errMsg } from '../../lib/api';
 import { downloadCsv } from '../../lib/csv';
 import { FLAG_LABEL, addMonths, fmtDate, fmtHM, fmtMonth, hhmm, hours2, staffName, thisMonth } from '../../lib/format';
+import { isLeaveDay } from '../../lib/leave';
 import { isInLine, openInBrowser } from '../../lib/liff';
 
 export default function ReportView() {
@@ -33,7 +34,7 @@ export default function ReportView() {
     if (!data) return;
     downloadCsv(
       `summary-${data.month}.csv`,
-      ['รหัส', 'ชื่อ', 'กะทั้งหมด', 'มาทำงาน', 'ขาด', 'สาย (ครั้ง)', 'สาย (นาที)', 'ออกก่อน (นาที)', 'ชั่วโมงปกติ', 'OT (ชั่วโมง)', 'นอกตาราง (ชั่วโมง)', 'ลืมลงเวลา (ครั้ง)', 'พักเกิน (ครั้ง)', 'พักเกิน (นาที)'],
+      ['รหัส', 'ชื่อ', 'กะทั้งหมด', 'มาทำงาน', 'ขาด', 'สาย (ครั้ง)', 'สาย (นาที)', 'ออกก่อน (นาที)', 'ชั่วโมงปกติ', 'OT (ชั่วโมง)', 'นอกตาราง (ชั่วโมง)', 'ลืมลงเวลา (ครั้ง)', 'พักเกิน (ครั้ง)', 'พักเกิน (นาที)', 'ลาป่วย (วัน)', 'ลาหยุด (วัน)'],
       data.summaries.map((s) => [
         s.staffId,
         s.name,
@@ -49,6 +50,8 @@ export default function ReportView() {
         s.missingPunch,
         s.overBreakCount,
         s.overBreakMin,
+        s.leaveSickDays ?? 0,
+        s.leaveDayoffDays ?? 0,
       ]),
     );
   }
@@ -108,6 +111,8 @@ export default function ReportView() {
                   <th>ปกติ</th>
                   <th>OT</th>
                   <th>ขาด</th>
+                  <th>ลาป่วย</th>
+                  <th>ลาหยุด</th>
                   <th>ลืมลงเวลา</th>
                   <th>นอกตาราง</th>
                   <th>พักเกิน</th>
@@ -125,6 +130,8 @@ export default function ReportView() {
                     <td className="mono">{fmtHM(s.regularMin)}</td>
                     <td className={`mono ${s.otMin ? 't-blue' : ''}`}>{s.otMin ? fmtHM(s.otMin) : '–'}</td>
                     <td className={s.absent ? 't-red' : ''}>{s.absent || '–'}</td>
+                    <td>{s.leaveSickDays || '–'}</td>
+                    <td>{s.leaveDayoffDays || '–'}</td>
                     <td className={s.missingPunch ? 't-red' : ''}>{s.missingPunch || '–'}</td>
                     <td className="mono">{s.unscheduledMin ? fmtHM(s.unscheduledMin) : '–'}</td>
                     <td className={s.overBreakCount ? 't-amber' : ''}>{s.overBreakCount ? `${s.overBreakCount} (${s.overBreakMin}น.)` : '–'}</td>
@@ -145,15 +152,17 @@ export default function ReportView() {
                       <div className="hist-date">{fmtDate(d.date)}</div>
                       <div className="hist-body">
                         <div className="muted small">
-                          {d.shiftId ? `${d.shiftName} ${d.schedStart}–${d.schedEnd}` : 'ไม่มีกะ'}
+                          {d.shiftId ? `${d.shiftName} ${d.schedStart}–${d.schedEnd}` : isLeaveDay(d) ? '' : 'ไม่มีกะ'}
                           {d.storeId && ` · ${storeById.get(d.storeId)?.name ?? d.storeId}`}
                         </div>
-                        <div className="mono">
-                          {hhmm(d.inTs)} → {hhmm(d.outTs)}
-                          {d.regularMin > 0 && <span className="muted"> · {fmtHM(d.regularMin)}</span>}
-                          {d.lateMin > 0 && <span className="t-amber"> · สาย {d.lateMin}น.</span>}
-                          {d.otMin > 0 && <span className="t-blue"> · OT {fmtHM(d.otMin)}</span>}
-                        </div>
+                        {!isLeaveDay(d) && (
+                          <div className="mono">
+                            {hhmm(d.inTs)} → {hhmm(d.outTs)}
+                            {d.regularMin > 0 && <span className="muted"> · {fmtHM(d.regularMin)}</span>}
+                            {d.lateMin > 0 && <span className="t-amber"> · สาย {d.lateMin}น.</span>}
+                            {d.otMin > 0 && <span className="t-blue"> · OT {fmtHM(d.otMin)}</span>}
+                          </div>
+                        )}
                         {d.breakTakenMin !== undefined && (
                           <div className={`small ${d.overBreakMin ? 't-amber' : 'muted'}`}>
                             พัก {d.breakTakenMin} นาที{d.breakMin ? ` (กะ ${d.breakMin})` : ''}

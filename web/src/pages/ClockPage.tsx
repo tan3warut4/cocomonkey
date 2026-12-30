@@ -2,8 +2,9 @@ import type { MeResponse, Punch, PunchType } from '@shared/types';
 import { useCallback, useEffect, useState } from 'react';
 import { Card, PinIcon, RefreshIcon } from '../components/ui';
 import { api, errMsg } from '../lib/api';
-import { bkkMs, fmtClock, fmtDuration, fmtLongDate, fmtMin, hhmm, staffName } from '../lib/format';
+import { bkkMs, fmtClock, fmtDuration, fmtLongDate, fmtMin, hhmm, staffName, todayStr } from '../lib/format';
 import { type Position, fmtDistance, getPosition, nearestStore } from '../lib/geo';
+import { LEAVE_LABEL, leaveOn } from '../lib/leave';
 
 /** Clocked break time in ms; an open break counts until `endMs`. */
 function breakMsOf(ps: Punch[], endMs: number): number {
@@ -68,6 +69,7 @@ export default function ClockPage({ me, setMe }: { me: MeResponse; setMe: (m: Me
 
   const storeName = (id: string) => me.stores.find((s) => s.id === id)?.name ?? id;
   const shiftName = (id: string) => me.shiftTypes.find((t) => t.id === id)?.name ?? 'กะ';
+  const leaveToday = leaveOn(me.upcomingLeaves ?? [], me.me!.id, todayStr());
   const near = geo.kind === 'ok' ? nearestStore(me.stores, geo.pos) : null;
   const inside = !!near && near.distanceM <= near.store.radiusM;
 
@@ -141,11 +143,17 @@ export default function ClockPage({ me, setMe }: { me: MeResponse; setMe: (m: Me
       </div>
 
       <Card title="กะวันนี้">
+        {leaveToday && (
+          <span className={`badge leave-badge leave-${leaveToday.type}`}>
+            {LEAVE_LABEL[leaveToday.type]}
+            {leaveToday.status === 'pending' && ' · รออนุมัติ'}
+          </span>
+        )}
         {me.todayShifts.length === 0 ? (
           <p className="muted">วันนี้ไม่มีกะในตาราง</p>
         ) : (
           me.todayShifts.map((s) => (
-            <div key={s.id} className="row-line">
+            <div key={s.id} className={`row-line ${leaveToday?.status === 'approved' ? 'is-struck' : ''}`}>
               <strong>{shiftName(s.shiftTypeId)}</strong>
               <span className="mono">
                 {s.start}–{s.end}

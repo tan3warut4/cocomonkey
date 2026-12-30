@@ -6,10 +6,11 @@ import { ApiError, api, errMsg, login } from './lib/api';
 import AdminPage from './pages/admin/AdminPage';
 import ClockPage from './pages/ClockPage';
 import HistoryPage from './pages/HistoryPage';
+import LeavePage from './pages/LeavePage';
 import RegisterPage from './pages/RegisterPage';
 import ShiftsPage from './pages/ShiftsPage';
 
-type Tab = 'clock' | 'shifts' | 'history' | 'admin';
+type Tab = 'clock' | 'shifts' | 'leave' | 'history' | 'admin';
 
 export default function App() {
   const [me, setMe] = useState<MeResponse | null>(null);
@@ -41,6 +42,8 @@ export default function App() {
     }
   }, []);
 
+  const setPendingCount = useCallback((n: number) => setMe((m) => m && { ...m, pendingLeaveCount: n }), []);
+
   if (CONFIG_ERROR) return <Shell><ErrorBox message={CONFIG_ERROR} /></Shell>;
   if (error && !me) return <Shell><ErrorBox message={error} onRetry={() => start(true)} /></Shell>;
   if (!me) return <Shell><Spinner label="กำลังเข้าสู่ระบบ…" /></Shell>;
@@ -71,9 +74,10 @@ export default function App() {
   }
 
   const isOwner = me.me.role === 'owner';
-  const tabs: { id: Tab; label: string; icon: string }[] = [
+  const tabs: { id: Tab; label: string; icon: string; count?: number }[] = [
     { id: 'clock', label: 'ลงเวลา', icon: '◷' },
     { id: 'shifts', label: 'กะของฉัน', icon: '▦' },
+    { id: 'leave', label: 'ลางาน', icon: '✚', count: me.pendingLeaveCount },
     { id: 'history', label: 'ประวัติ', icon: '≡' },
     ...(isOwner ? [{ id: 'admin' as Tab, label: 'จัดการร้าน', icon: '⚙' }] : []),
   ];
@@ -83,12 +87,14 @@ export default function App() {
       {error && <ErrorBox message={error} onRetry={() => { setError(''); void refresh(); }} />}
       {tab === 'clock' && <ClockPage me={me} setMe={setMe} />}
       {tab === 'shifts' && <ShiftsPage me={me} />}
+      {tab === 'leave' && <LeavePage me={me} refresh={refresh} onPendingCount={setPendingCount} />}
       {tab === 'history' && <HistoryPage />}
       {tab === 'admin' && isOwner && <AdminPage me={me} />}
       <nav className="bottom-nav">
         {tabs.map((t) => (
           <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>
             <span className="nav-icon" aria-hidden>{t.icon}</span>
+            {!!t.count && <span className="nav-count" aria-label={`รออนุมัติ ${t.count}`}>{t.count}</span>}
             <span>{t.label}</span>
           </button>
         ))}
