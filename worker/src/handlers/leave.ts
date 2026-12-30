@@ -1,6 +1,7 @@
 import type {
   AdminLeavesResponse,
   LeaveCreateRequest,
+  LeaveCreateResponse,
   LeaveDecisionRequest,
   LeaveRequest,
   MyLeavesResponse,
@@ -8,6 +9,7 @@ import type {
 import { type Ctx, displayName, readJson, requireActive, requireOwner, requireUser } from '../ctx';
 import { type Loaded, appendRows, load, writeRow } from '../data';
 import { checkLeaveInput, isOpenLeave, overlaps } from '../leave';
+import { notifyEmployee, notifyOwners } from '../leaveNotify';
 import { SHEET, leaveToRec, toRow } from '../schema';
 import type { Sheets } from '../sheets';
 import { bkkDate, bkkIso } from '../time';
@@ -39,8 +41,8 @@ export async function myLeaves(c: Ctx): Promise<MyLeavesResponse> {
   return { leaves: d.leaves.filter((l) => l.staffId === me.id).sort(newestFirst).slice(0, HISTORY_LIMIT) };
 }
 
-/** POST /api/leaves { type, from, to, reason } — always starts as "pending". */
-export async function createLeave(c: Ctx): Promise<{ leave: LeaveRequest }> {
+/** POST /api/leaves { type, from, to, reason } — always starts as "pending"; the owners get a LINE message. */
+export async function createLeave(c: Ctx): Promise<LeaveCreateResponse> {
   const user = requireUser(c);
   const body = await readJson<LeaveCreateRequest>(c.req);
   const nowMs = Date.now();
@@ -64,7 +66,7 @@ export async function createLeave(c: Ctx): Promise<{ leave: LeaveRequest }> {
   };
   const headers = d.tables[SHEET.leaves]!.headers;
   await appendRows(c.sheets, SHEET.leaves, headers, [toRow(leaveToRec(leave, displayName(me)), headers)]);
-  return { leave };
+  return { leave, notify: await notifyOwners(c.env, d.staff, me, leave) };
 }
 
 /** POST /api/leaves/:id/cancel — own request, only while it is still pending. */
@@ -105,7 +107,7 @@ export async function listLeaves(c: Ctx): Promise<AdminLeavesResponse> {
  * POST /api/admin/leaves/:id { status, note }
  * pending -> approved | rejected, and approved -> rejected (taking an approval back).
  * Scheduled shifts are left in the sheet: approved leave takes priority over them everywhere,
- * so taking an approval back brings the shift back too.
+ * so taking an approval back brings the shift back too. The employee gets a LINE message.
  */
 export async function decideLeave(c: Ctx): Promise<AdminLeavesResponse> {
   const user = requireUser(c);
@@ -129,5 +131,6 @@ export async function decideLeave(c: Ctx): Promise<AdminLeavesResponse> {
     decisionNote: str(body.note).slice(0, 200),
   };
   await saveLeave(c.sheets, d, next);
-  return adminView({ ...d, leaves: d.leaves.map((l) => (l.id === next.id ? next : l)) });
+  const notify = await notifyEmployee(c.env, d.staff, owner, next, leave.status === 'approved');
+  return { ...adminView({ ...d, leaves: d.leaves.map((l) => (l.id === next.id ? next : l)) }), notify };
 }

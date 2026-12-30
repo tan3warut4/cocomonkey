@@ -3,6 +3,7 @@ import type {
   BroadcastRequest,
   BroadcastResponse,
   LeaveCreateRequest,
+  LeaveCreateResponse,
   LeaveDecisionRequest,
   LeaveRequest,
   LoginResponse,
@@ -76,7 +77,7 @@ export const api = {
   punch: (b: PunchRequest) => request<PunchResponse>('POST', '/api/punch', b),
   myAttendance: (month: string) => request<MyAttendanceResponse>('GET', `/api/my/attendance?month=${month}`),
   myLeaves: () => request<MyLeavesResponse>('GET', '/api/leaves'),
-  createLeave: (b: LeaveCreateRequest) => request<{ leave: LeaveRequest }>('POST', '/api/leaves', b),
+  createLeave: (b: LeaveCreateRequest) => request<LeaveCreateResponse>('POST', '/api/leaves', b),
   cancelLeave: (id: string) => request<{ leave: LeaveRequest }>('POST', `/api/leaves/${encodeURIComponent(id)}/cancel`, {}),
 
   staff: () => request<{ staff: Staff[]; stores: Store[] }>('GET', '/api/admin/staff'),

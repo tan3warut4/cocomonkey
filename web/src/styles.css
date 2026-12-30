@@ -978,6 +978,9 @@ button.cell {
 .time-row input::-webkit-date-and-time-value {
   text-align: center;
   margin: 0;
+  /* iOS puts the value at the top of the box: fill the 44px input (minus its borders) to center it */
+  height: 42px;
+  line-height: 42px;
 }
 
 /* ---------- roster: day overview per store ---------- */

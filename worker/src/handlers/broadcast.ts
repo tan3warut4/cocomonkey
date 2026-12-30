@@ -12,6 +12,7 @@ import { type Ctx, readJson, requireOwner, requireUser } from '../ctx';
 import { load } from '../data';
 import type { Env } from '../env';
 import { approvedLeaveOn } from '../leave';
+import { lineApi, pushText } from '../line';
 import { daysBetween, isDateStr } from '../time';
 import { HttpError, str } from '../util';
 
@@ -66,25 +67,6 @@ export function shiftMessage(
 
 export const withNote = (text: string, note?: string) => (note ? `${text}\n\n📝 ${note}` : text);
 
-async function lineApi<T>(env: Env, path: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; body: T }> {
-  const res = await fetch(`https://api.line.me${path}`, {
-    ...init,
-    headers: {
-      authorization: `Bearer ${env.LINE_MESSAGING_TOKEN}`,
-      'content-type': 'application/json',
-      ...(init.headers as Record<string, string> | undefined),
-    },
-  });
-  const text = await res.text();
-  let body: unknown = {};
-  try {
-    body = text ? JSON.parse(text) : {};
-  } catch {
-    body = { message: text };
-  }
-  return { ok: res.ok, status: res.status, body: body as T };
-}
-
 async function getQuota(env: Env): Promise<BroadcastResponse['quota']> {
   try {
     const [q, u] = await Promise.all([
@@ -96,14 +78,6 @@ async function getQuota(env: Env): Promise<BroadcastResponse['quota']> {
   } catch {
     return null;
   }
-}
-
-function pushError(status: number, message: string): string {
-  if (status === 401) return 'LINE token ไม่ถูกต้อง (ตรวจ LINE_MESSAGING_TOKEN)';
-  if (status === 429) return 'โควตาข้อความ LINE เดือนนี้หมดแล้ว หรือส่งถี่เกินไป';
-  if (status === 400 && /to/i.test(message)) return 'ส่งไม่ได้: พนักงานยังไม่ได้เพิ่มเพื่อน OA หรือ OA อยู่คนละ provider กับแอป';
-  if (status === 403) return 'OA ไม่มีสิทธิ์ส่งข้อความนี้ (ตรวจแพ็กเกจ OA)';
-  return `LINE ตอบกลับ ${status}: ${message.slice(0, 120)}`;
 }
 
 /**
@@ -157,13 +131,8 @@ export async function broadcast(c: Ctx): Promise<BroadcastResponse> {
   const lineIdOf = new Map(d.staff.map((s) => [s.id, s.lineUserId]));
   const results: BroadcastResult[] = [];
   for (const r of targets) {
-    const res = await lineApi<{ message?: string }>(c.env, '/v2/bot/message/push', {
-      method: 'POST',
-      // LINE drops a duplicate if this exact request is retried with the same key
-      headers: { 'x-line-retry-key': crypto.randomUUID() },
-      body: JSON.stringify({ to: lineIdOf.get(r.staffId), messages: [{ type: 'text', text: withNote(r.text, note) }] }),
-    });
-    results.push(res.ok ? { staffId: r.staffId, ok: true } : { staffId: r.staffId, ok: false, error: pushError(res.status, res.body.message ?? '') });
+    const error = await pushText(c.env, lineIdOf.get(r.staffId)!, withNote(r.text, note));
+    results.push(error === null ? { staffId: r.staffId, ok: true } : { staffId: r.staffId, ok: false, error });
   }
   return { tokenSet, quota: await getQuota(c.env), recipients, results };
 }

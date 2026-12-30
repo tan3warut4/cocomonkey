@@ -12,10 +12,17 @@ import ShiftsPage from './pages/ShiftsPage';
 
 type Tab = 'clock' | 'shifts' | 'leave' | 'history' | 'admin';
 
+/** LINE messages link to the leave tab with ?tab=leave (LIFF first passes it inside ?liff.state=). */
+function initialTab(): Tab {
+  const q = new URLSearchParams(location.search);
+  const state = new URLSearchParams((q.get('liff.state') ?? '').replace(/^[^?]*\?/, ''));
+  return (q.get('tab') ?? state.get('tab')) === 'leave' ? 'leave' : 'clock';
+}
+
 export default function App() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<Tab>('clock');
+  const [tab, setTab] = useState<Tab>(initialTab);
   const started = useRef(false);
 
   const start = useCallback(async (force = false) => {

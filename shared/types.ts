@@ -267,6 +267,18 @@ export interface LeaveDecisionRequest {
   note?: string;
 }
 
+/** Result of the LINE message sent about a leave request. */
+export interface LeaveNotify {
+  sent: number;
+  failed: number;
+  error?: string; // why the first failed one failed
+}
+
+export interface LeaveCreateResponse {
+  leave: LeaveRequest;
+  notify: LeaveNotify | null; // null = no other owner to tell
+}
+
 export interface MyLeavesResponse {
   leaves: LeaveRequest[];
 }
@@ -276,6 +288,7 @@ export interface AdminLeavesResponse {
   shiftTypes: ShiftType[];
   leaves: LeaveRequest[];
   pendingShifts: Shift[]; // shifts already scheduled on the days of pending requests
+  notify?: LeaveNotify | null; // only after a decision; null = nobody to tell
 }
 
 export interface StaffUpdateRequest {

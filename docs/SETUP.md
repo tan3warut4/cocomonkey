@@ -130,6 +130,17 @@ The site goes live at `https://tan3warut4.github.io/cocomonkey/`. Make sure this
 
 ---
 
+## LINE messages (แจ้งกะ and leave requests)
+
+Needed once, for แจ้งกะทาง LINE and for the leave messages:
+
+1. The staff Official Account's **Messaging API** channel must be under the **same provider** as the LINE Login channel. Otherwise LINE user IDs don't match and nothing can be delivered.
+2. LINE Developers → that channel → **Messaging API** tab → issue a **channel access token (long-lived)**.
+3. `cd worker && npx wrangler secret put LINE_MESSAGING_TOKEN` and paste the token.
+4. Every admin and employee adds the Official Account as a friend and doesn't block it.
+
+---
+
 ## Editing the Google Sheet by hand
 
 The sheet is the database, and hand edits are fine with a few rules:
@@ -174,7 +185,7 @@ See the README "Quick start". Tips:
 - **Cloudflare Workers (free plan):** 100,000 requests/day. This app uses roughly 100–300 a day.
 - **Google Sheets API:** per-minute quotas are far above what 10 staff use.
 - **GitHub Pages:** free for public repos.
-- **LINE Login / LIFF:** free. This app sends no LINE messages, so the Official Account message quota isn't used.
+- **LINE Login / LIFF:** free. The Official Account's monthly message quota is used only by แจ้งกะทาง LINE and leave messages: one per owner for each new request, and one to the employee for each decision.
 - **Data growth:** about 600 attendance rows/month, each month in its own tab. `Shifts` is one tab (~300 rows/month). After a year or two, move old `Shifts` rows to an archive sheet if it feels slow.
 
 ## Security notes

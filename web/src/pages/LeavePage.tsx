@@ -1,4 +1,4 @@
-import type { AdminLeavesResponse, LeaveRequest, LeaveType, MeResponse } from '@shared/types';
+import type { AdminLeavesResponse, LeaveNotify, LeaveRequest, LeaveType, MeResponse } from '@shared/types';
 import { useCallback, useEffect, useState } from 'react';
 import { Card, ErrorBox, Spinner, Tabs } from '../components/ui';
 import { api, errMsg } from '../lib/api';
@@ -95,9 +95,10 @@ function MyLeaves({ refresh }: { refresh: () => Promise<void> }) {
   return (
     <>
       <LeaveForm
-        onCreated={(l) => {
+        onCreated={(l, notify) => {
           setLeaves((list) => [l, ...(list ?? [])]);
-          setMsg('ส่งคำขอแล้ว รอเจ้าของร้านอนุมัติ');
+          const told = !notify ? '' : notify.sent ? ' · แจ้งแอดมินทาง LINE แล้ว' : ' · แจ้งทาง LINE ไม่สำเร็จ กรุณาบอกแอดมินด้วยตัวเอง';
+          setMsg(`ส่งคำขอแล้ว รอเจ้าของร้านอนุมัติ${told}`);
           void refresh();
         }}
         onEdit={() => setMsg('')}
@@ -135,7 +136,7 @@ function MyLeaves({ refresh }: { refresh: () => Promise<void> }) {
   );
 }
 
-function LeaveForm({ onCreated, onEdit }: { onCreated: (l: LeaveRequest) => void; onEdit: () => void }) {
+function LeaveForm({ onCreated, onEdit }: { onCreated: (l: LeaveRequest, notify: LeaveNotify | null) => void; onEdit: () => void }) {
   const today = todayStr();
   const [type, setType] = useState<LeaveType>('sick');
   const [from, setFrom] = useState(today);
@@ -168,7 +169,7 @@ function LeaveForm({ onCreated, onEdit }: { onCreated: (l: LeaveRequest) => void
       setReason('');
       setFrom(today);
       setTo(today);
-      onCreated(r.leave);
+      onCreated(r.leave, r.notify ?? null);
     } catch (e) {
       setError(errMsg(e));
     } finally {
@@ -240,6 +241,7 @@ function ApproveLeaves({ onPendingCount }: { onPendingCount: (n: number) => void
   const [busyId, setBusyId] = useState('');
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const [told, setTold] = useState<{ ok: boolean; text: string } | null>(null);
   const [reload, setReload] = useState(0);
 
   const apply = useCallback(
@@ -264,8 +266,13 @@ function ApproveLeaves({ onPendingCount }: { onPendingCount: (n: number) => void
   async function decide(l: LeaveRequest, status: 'approved' | 'rejected', text = '') {
     setBusyId(l.id);
     setError('');
+    setTold(null);
     try {
-      apply(await api.decideLeave(l.id, { status, note: text.trim() }));
+      const r = await api.decideLeave(l.id, { status, note: text.trim() });
+      apply(r);
+      const name = staffName(r.staff.find((s) => s.id === l.staffId));
+      if (r.notify?.sent) setTold({ ok: true, text: `บันทึกแล้ว · แจ้ง ${name} ทาง LINE แล้ว` });
+      else if (r.notify) setTold({ ok: false, text: `บันทึกแล้ว แต่แจ้ง ${name} ทาง LINE ไม่สำเร็จ (${r.notify.error})` });
       setRejecting(null);
       setNote('');
     } catch (e) {
@@ -312,6 +319,11 @@ function ApproveLeaves({ onPendingCount }: { onPendingCount: (n: number) => void
   return (
     <>
       {error && <ErrorBox message={error} onRetry={retry} />}
+      {told && (
+        <div className={`alert ${told.ok ? 'alert-green' : 'alert-amber'}`} role="status">
+          {told.text}
+        </div>
+      )}
       <Card title={`รออนุมัติ (${pending.length})`}>
         {pending.length === 0 ? (
           <p className="muted">ไม่มีคำขอที่รออนุมัติ</p>
