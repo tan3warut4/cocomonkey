@@ -9,7 +9,7 @@ compatibility_date = "2025-06-01"
 #   GOOGLE_SA_JSON   full JSON key of the Google service account
 #   SESSION_SECRET   random string, e.g. `openssl rand -hex 32`
 #   SETUP_KEY        random string for /api/setup and the first owner registration
-#   LINE_MESSAGING_TOKEN  (optional) channel access token of the staff OA, for "แจ้งกะทาง LINE"
+#   LINE_MESSAGING_TOKEN  (optional) channel access token of the staff OA, for "แจ้งกะทาง LINE" and leave messages
 [vars]
 SPREADSHEET_ID = "1xwSi7hhgi3NxE-UCVBZZ66u98u74jPhpdlq1bEkVDSk"
 LINE_CHANNEL_ID = "2012731172"

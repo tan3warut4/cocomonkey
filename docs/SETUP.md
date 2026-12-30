@@ -127,6 +127,7 @@ The site goes live at `https://tan3warut4.github.io/cocomonkey/`. Make sure this
 7. Staff open the link, tap their own nickname (แก้ว, มวย, แอมมี่, นุ่น, มิ๊ก), fill in their full name, phone and home store → **จัดการร้าน → พนักงาน → อนุมัติ**. Check the LINE name shown before approving, so nobody claims someone else's name.
    You can schedule them in the roster before they link LINE.
 8. **จัดการร้าน → ตารางกะ**: assign shifts for the week → **บันทึก**. Next week, use **คัดลอกสัปดาห์ก่อน**.
+9. Leave requests arrive in the **ลางาน** tab (red number = waiting). To also get them on LINE, set up the messages below.
 
 ---
 
@@ -191,6 +192,6 @@ See the README "Quick start". Tips:
 ## Security notes
 
 - GPS can be spoofed by fake-location apps, and a web app can't fully prevent that. Every punch stores lat/lng, accuracy and distance, so the owner can audit them. If abuse appears, add a QR code at the counter or a selfie step.
-- **PDPA:** the app stores staff names, phone numbers and the location at clock-in/out time only (no tracking in between). Tell staff this and get their consent. Keep the sheet shared only with the owner and the service account.
+- **PDPA:** the app stores staff names, phone numbers, the location at clock-in/out time only (no tracking in between), and leave requests with their reasons. Tell staff this and get their consent. A sick-leave reason can be health information, which needs extra care: the reason is optional, only owners see it in the app, and it is included in the LINE message to owners. Keep the sheet shared only with the owner and the service account.
 - Session tokens last 12 hours and are signed with `SESSION_SECRET`. Every request re-reads the `Staff` tab, so deactivating someone takes effect immediately.
 - The owner code (`SETUP_KEY`) makes anyone who knows it an owner. Share it with nobody; rotate it with `wrangler secret put SETUP_KEY` after the owner registers.
